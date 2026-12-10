@@ -80,7 +80,15 @@ function replaceAliasesMerged_(body, aliases, data, escapeRegex) {
 const LABEL_TEKS_INDENT_PT = 78.5;
 const ALAMAT_TEKS_INDENT_PT = LABEL_TEKS_INDENT_PT; // nama lama, dipertahankan
 
-function alignAlamatWrap_(body) {
+// Tiap template boleh punya posisi titik dua sendiri -> isi LABEL_INDENT_PT
+// di config-nya (posisi tab titik dua + lebar ": " ~6,3pt, Times New Roman 12).
+// Indent ini WAJIB lebih besar dari posisi tab titik dua; kalau lebih kecil,
+// Google Docs menjadikan indent itu "tab stop" terdekat sehingga titik dua
+// tertarik ke kiri (kasus "Nomor PO" di Pembatalan PO, tab di 106,25pt).
+// Indent baris pertama dipertahankan sesuai template (tidak di-reset ke 0)
+// supaya label tetap sejajar dengan baris Mitra/Stasiun di atasnya.
+function alignAlamatWrap_(body, indentPt) {
+  const indent = (typeof indentPt === 'number' && indentPt > 0) ? indentPt : LABEL_TEKS_INDENT_PT;
   try {
     const labelRe = /^\s*(Alamat|Nomor\s*PO|No\.?\s*PO)[ \t]*:/i;
     let found = body.findText('^\\s*(Alamat|Nomor\\s*PO|No\\.?\\s*PO)');
@@ -92,8 +100,9 @@ function alignAlamatWrap_(body) {
         const p = para.asParagraph();
         // teks paragraf bisa memuat tab antara label dan titik dua
         if (labelRe.test(p.getText().replace(/\t/g, ' '))) {
-          p.setIndentFirstLine(0);
-          p.setIndentStart(LABEL_TEKS_INDENT_PT);
+          const firstLine = p.getIndentFirstLine();
+          p.setIndentFirstLine(typeof firstLine === 'number' ? firstLine : 0);
+          p.setIndentStart(indent);
         }
       }
       found = body.findText('^\\s*(Alamat|Nomor\\s*PO|No\\.?\\s*PO)', found);
@@ -264,7 +273,9 @@ const PEMBATALAN = {
     ALAMAT: 8              // H
   },
   LAST_DATA_COL: 8,
-  FILE_PREFIX: 'PEMBATALAN PO'
+  FILE_PREFIX: 'PEMBATALAN PO',
+  // Template Pembatalan PO: tab titik dua di 106,25pt (+ ": " ~6,3pt).
+  LABEL_INDENT_PT: 112.6
   // Sama seperti SPK New & Ekspand: tidak ada kolom output link di sheet ini.
 };
 
@@ -317,6 +328,8 @@ const INNERCITY = {
   },
   LAST_DATA_COL: 8,
   FILE_PREFIX: 'SPK INNER CITY',
+  // Template Inner City: tab titik dua "Alamat" di 109,15pt (+ ": " ~6,3pt).
+  LABEL_INDENT_PT: 115.5,
   // GROUPED_IC: baris dengan NO SPK sama DAN nama mitra (PT/CV) sama
   // digabung jadi SATU dokumen. {{HP}} = jumlah HP semua baris di grup itu,
   // dan tabel Lampiran (MITRA | REGION | SITE | HP) diisi satu baris per SITE.
@@ -1139,7 +1152,7 @@ function generateForRow(sheet, row, config) {
   //     Logika dipusatkan di fillDatePlaceholders_() supaya semua
   //     template (SPK/BA/BB Percepatan) memakai aturan yang sama.
   fillDatePlaceholders_(body, escapeRegex);
-  alignAlamatWrap_(body);
+  alignAlamatWrap_(body, config.LABEL_INDENT_PT);
 
   doc.saveAndClose();
 
@@ -1530,7 +1543,7 @@ function generateBBPercepatanForGroup_(sheet, config, groupKeyValue) {
   //     Logika dipusatkan di fillDatePlaceholders_() supaya semua
   //     template (SPK/BA/BB Percepatan) memakai aturan yang sama.
   fillDatePlaceholders_(body, escapeRegex);
-  alignAlamatWrap_(body);
+  alignAlamatWrap_(body, config.LABEL_INDENT_PT);
 
   // 2c. Isi tabel Lampiran (MITRA | SEGMENT | STASIUN): satu baris per
   //     lokasi di grup ini. Sebelumnya fungsi ini tidak pernah dipanggil,
@@ -1765,7 +1778,7 @@ function generateInnerCityForGroup_(sheet, config, groupKeyValue) {
   const escapeRegex = function (s) { return s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); };
   replaceAliasesMerged_(body, ALIASES, data, escapeRegex);
   fillDatePlaceholders_(body, escapeRegex);
-  alignAlamatWrap_(body);
+  alignAlamatWrap_(body, config.LABEL_INDENT_PT);
 
   try {
     fillInnerCityLampiran_(doc, group);
